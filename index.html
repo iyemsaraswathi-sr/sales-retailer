@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Retail Sales & Revenue Performance Dashboard</title>
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+  <script>
+    /* ── Tailwind custom theme extension ── */
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            navy:    { DEFAULT: '#0f172a', 800: '#1e293b', 700: '#334155' },
+            accent:  { DEFAULT: '#6366f1', dim: '#4f46e5' },
+            emerald: { dash: '#10b981' },
+            amber:   { dash: '#f59e0b' },
+            rose:    { dash: '#f43f5e' },
+          },
+          fontFamily: {
+            sans: ['"Inter"', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ── Base reset ── */
+    *, *::before, *::after { box-sizing: border-box; }
+    body { background: #0f172a; color: #e2e8f0; font-family: 'Inter', sans-serif; }
+
+    /* ── Sidebar ── */
+    #sidebar {
+      width: 240px; min-height: 100vh;
+      background: #0b1120;
+      border-right: 1px solid #1e293b;
+      position: fixed; top: 0; left: 0; z-index: 50;
+    }
+
+    /* ── Main content offset ── */
+    #main { margin-left: 240px; }
+
+    /* ── KPI card glow ── */
+    .kpi-card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 14px;
+      padding: 1.5rem;
+      transition: border-color .25s, box-shadow .25s;
+    }
+    .kpi-card:hover { border-color: #6366f1; box-shadow: 0 0 24px rgba(99,102,241,.15); }
+
+    /* ── Chart card ── */
+    .chart-card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 14px;
+      padding: 1.5rem;
+    }
+
+    /* ── Form inputs ── */
+    .form-input {
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      color: #e2e8f0;
+      padding: .55rem .85rem;
+      width: 100%;
+      font-size: .875rem;
+      transition: border-color .2s, box-shadow .2s;
+      outline: none;
+    }
+    .form-input:focus { border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99,102,241,.2); }
+    .form-input option { background: #1e293b; }
+
+    /* ── Submit button ── */
+    .btn-primary {
+      background: linear-gradient(135deg, #6366f1, #4f46e5);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: .65rem 1.25rem;
+      width: 100%;
+      font-weight: 600;
+      font-size: .9rem;
+      cursor: pointer;
+      transition: opacity .2s, transform .15s;
+    }
+    .btn-primary:hover  { opacity: .9; transform: translateY(-1px); }
+    .btn-primary:active { transform: translateY(0); }
+
+    /* ── Toast notification ── */
+    #toast {
+      position: fixed; bottom: 1.5rem; right: 1.5rem;
+      background: #10b981; color: #fff;
+      padding: .75rem 1.25rem; border-radius: 10px;
+      font-size: .875rem; font-weight: 500;
+      opacity: 0; pointer-events: none;
+      transition: opacity .3s;
+      z-index: 999;
+    }
+    #toast.show { opacity: 1; }
+
+    /* ── Scrollbar ── */
+    ::-webkit-scrollbar       { width: 6px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+
+    /* ── Sidebar nav item ── */
+    .nav-item {
+      display: flex; align-items: center; gap: .65rem;
+      padding: .6rem 1rem; border-radius: 8px; cursor: pointer;
+      font-size: .875rem; color: #94a3b8;
+      transition: background .2s, color .2s;
+    }
+    .nav-item.active, .nav-item:hover { background: #1e293b; color: #e2e8f0; }
+    .nav-item.active { color: #818cf8; }
+  </style>
+</head>
+
+<body>
+
+<!-- ═══════════════════════════ SIDEBAR ═══════════════════════════ -->
+<aside id="sidebar" class="flex flex-col">
+
+  <!-- Logo -->
+  <div class="px-5 py-6 border-b border-slate-800">
+    <div class="flex items-center gap-2.5">
+      <div class="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center text-white font-bold text-sm">R</div>
+      <div>
+        <p class="text-white font-semibold text-sm leading-tight">RetailMetrics</p>
+        <p class="text-slate-500 text-xs">Analytics Suite</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Nav -->
+  <nav class="flex-1 px-3 py-4 space-y-1">
+    <p class="text-slate-600 text-xs font-semibold uppercase tracking-widest px-3 mb-2">Overview</p>
+    <div class="nav-item active">
+      <!-- dashboard icon -->
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+      Dashboard
+    </div>
+
+    <p class="text-slate-600 text-xs font-semibold uppercase tracking-widest px-3 mt-4 mb-2">Tools</p>
+    <div class="nav-item" onclick="scrollToForm()">
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+      New Transaction
+    </div>
+    <div class="nav-item" onclick="loadDashboard()">
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M4 4v5h5M20 20v-5h-5"/><path d="M4 9a8 8 0 0114.93-3M20 15a8 8 0 01-14.93 3"/></svg>
+      Refresh Data
+    </div>
+  </nav>
+
+  <!-- Footer -->
+  <div class="px-5 py-4 border-t border-slate-800">
+    <p class="text-slate-600 text-xs">30-Day Internship Project</p>
+    <p class="text-slate-500 text-xs mt-0.5">Retail Sales Analytics</p>
+  </div>
+</aside>
+
+
+<!-- ═══════════════════════════ MAIN ═══════════════════════════ -->
+<div id="main" class="min-h-screen">
+
+  <!-- Top bar -->
+  <header class="sticky top-0 z-40 bg-navy/90 backdrop-blur border-b border-slate-800 px-8 py-4 flex items-center justify-between">
+    <div>
+      <h1 class="text-white font-bold text-lg">Sales & Revenue Dashboard</h1>
+      <p class="text-slate-400 text-xs mt-0.5">Live data · auto-refreshed on each transaction</p>
+    </div>
+    <div class="flex items-center gap-3">
+      <span id="last-updated" class="text-slate-500 text-xs font-mono">—</span>
+      <div class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></div>
+      <span class="text-slate-400 text-xs">Live</span>
+      <!-- Export Buttons -->
+      <a href="/api/export/csv"
+         class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold
+                bg-slate-700 hover:bg-slate-600 text-slate-200 transition-colors border border-slate-600">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path d="M12 15V3m0 12l-4-4m4 4l4-4M2 17l.621 2.485A2 2 0 004.561 21h14.878a2 2 0 001.94-1.515L22 17"/>
+        </svg>
+        CSV
+      </a>
+      <a href="/api/export/excel"
+         class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold
+                bg-emerald-700 hover:bg-emerald-600 text-white transition-colors border border-emerald-600">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path d="M12 15V3m0 12l-4-4m4 4l4-4M2 17l.621 2.485A2 2 0 004.561 21h14.878a2 2 0 001.94-1.515L22 17"/>
+        </svg>
+        Excel
+      </a>
+    </div>
+  </header>
+
+  <div class="px-8 py-8 space-y-8">
+
+    <!-- ── KPI Cards ── -->
+    <section>
+      <h2 class="text-slate-400 text-xs font-semibold uppercase tracking-widest mb-4">Key Performance Indicators</h2>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+
+        <!-- Total Revenue -->
+        <div class="kpi-card">
+          <div class="flex items-start justify-between">
+            <div>
+              <p class="text-slate-400 text-xs uppercase tracking-wide mb-1">Total Sales Revenue</p>
+              <p id="kpi-revenue" class="text-3xl font-bold text-white font-mono">—</p>
+            </div>
+            <div class="w-10 h-10 rounded-xl bg-indigo-500/10 flex items-center justify-center">
+              <svg class="w-5 h-5 text-indigo-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/></svg>
+            </div>
+          </div>
+          <p class="text-slate-500 text-xs mt-3">Cumulative gross across all regions</p>
+        </div>
+
+        <!-- Net Profit -->
+        <div class="kpi-card">
+          <div class="flex items-start justify-between">
+            <div>
+              <p class="text-slate-400 text-xs uppercase tracking-wide mb-1">Net Yield Profit</p>
+              <p id="kpi-profit" class="text-3xl font-bold text-emerald-400 font-mono">—</p>
+            </div>
+            <div class="w-10 h-10 rounded-xl bg-emerald-500/10 flex items-center justify-center">
+              <svg class="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+            </div>
+          </div>
+          <p class="text-slate-500 text-xs mt-3">15% profit margin across all orders</p>
+        </div>
+
+        <!-- Total Orders -->
+        <div class="kpi-card">
+          <div class="flex items-start justify-between">
+            <div>
+              <p class="text-slate-400 text-xs uppercase tracking-wide mb-1">Total Processed Orders</p>
+              <p id="kpi-orders" class="text-3xl font-bold text-amber-400 font-mono">—</p>
+            </div>
+            <div class="w-10 h-10 rounded-xl bg-amber-500/10 flex items-center justify-center">
+              <svg class="w-5 h-5 text-amber-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4zM3 6h18"/><path d="M16 10a4 4 0 01-8 0"/></svg>
+            </div>
+          </div>
+          <p class="text-slate-500 text-xs mt-3">All transaction records in database</p>
+        </div>
+
+      </div>
+    </section>
+
+
+    <!-- ── Charts Row ── -->
+    <section>
+      <h2 class="text-slate-400 text-xs font-semibold uppercase tracking-widest mb-4">Analytics Charts</h2>
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+
+        <!-- Chart 1: Regional Sales Pie -->
+        <div class="chart-card">
+          <div class="flex items-center gap-2 mb-5">
+            <div class="w-2.5 h-2.5 rounded-full bg-indigo-400"></div>
+            <h3 class="text-white font-semibold text-sm">Regional Sales Revenue</h3>
+          </div>
+          <div class="relative" style="height:260px">
+            <canvas id="chart-regional"></canvas>
+          </div>
+        </div>
+
+        <!-- Chart 2: Fulfillment Status Doughnut -->
+        <div class="chart-card">
+          <div class="flex items-center gap-2 mb-5">
+            <div class="w-2.5 h-2.5 rounded-full bg-emerald-400"></div>
+            <h3 class="text-white font-semibold text-sm">Order Fulfillment Status</h3>
+          </div>
+          <div class="relative" style="height:260px">
+            <canvas id="chart-status"></canvas>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+
+    <!-- ── Transaction Form ── -->
+    <section id="transaction-form-section">
+      <h2 class="text-slate-400 text-xs font-semibold uppercase tracking-widest mb-4">Live Transaction Gateway</h2>
+
+      <div class="chart-card max-w-2xl">
+        <div class="flex items-center gap-2 mb-6">
+          <div class="w-2 h-6 rounded-full bg-indigo-500"></div>
+          <h3 class="text-white font-semibold">Submit New Transaction</h3>
+          <span class="ml-auto text-slate-500 text-xs font-mono">profit auto-computed @ 15%</span>
+        </div>
+
+        <!-- Form grid -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+
+          <div class="sm:col-span-2">
+            <label class="text-slate-400 text-xs block mb-1.5">Product Name</label>
+            <input id="f-product" class="form-input" type="text" placeholder="e.g. Sony WH-1000XM5" />
+          </div>
+
+          <div>
+            <label class="text-slate-400 text-xs block mb-1.5">Category</label>
+            <select id="f-category" class="form-input">
+              <option value="">Select category…</option>
+              <option>Electronics</option>
+              <option>Clothing</option>
+              <option>Furniture</option>
+              <option>Groceries</option>
+              <option>Appliances</option>
+              <option>Sports</option>
+              <option>Books</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="text-slate-400 text-xs block mb-1.5">Region</label>
+            <select id="f-region" class="form-input">
+              <option value="">Select region…</option>
+              <option>North</option>
+              <option>South</option>
+              <option>East</option>
+              <option>West</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="text-slate-400 text-xs block mb-1.5">Sales Amount (₹)</label>
+            <input id="f-sales" class="form-input" type="number" min="0" step="0.01" placeholder="0.00" />
+          </div>
+
+          <div>
+            <label class="text-slate-400 text-xs block mb-1.5">Quantity</label>
+            <input id="f-qty" class="form-input" type="number" min="1" placeholder="1" />
+          </div>
+
+          <div class="sm:col-span-2">
+            <label class="text-slate-400 text-xs block mb-1.5">Order Status</label>
+            <select id="f-status" class="form-input">
+              <option value="">Select status…</option>
+              <option>Pending</option>
+              <option>Shipped</option>
+              <option>Delivered</option>
+            </select>
+          </div>
+
+          <div class="sm:col-span-2 pt-2">
+            <button class="btn-primary" onclick="submitTransaction()">
+              Submit Transaction →
+            </button>
+          </div>
+
+          <!-- Inline validation message -->
+          <div class="sm:col-span-2">
+            <p id="form-msg" class="text-xs text-center mt-1 hidden"></p>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+  </div><!-- /px-8 -->
+</div><!-- /#main -->
+
+
+<!-- ── Toast ── -->
+<div id="toast">✓ Transaction recorded successfully</div>
+
+
+<!-- ═══════════════════════════ SCRIPTS ═══════════════════════════ -->
+<script>
+/* ── Chart palette ── */
+const PALETTE = {
+  indigo:  ['#6366f1','#818cf8','#a5b4fc','#c7d2fe'],
+  status:  { Delivered:'#10b981', Shipped:'#f59e0b', Pending:'#f43f5e' },
+};
+
+const CHART_DEFAULTS = {
+  plugins: {
+    legend: {
+      position: 'bottom',
+      labels: { color: '#94a3b8', font: { size: 11, family: 'Inter' }, padding: 16 },
+    },
+    tooltip: {
+      backgroundColor: '#1e293b',
+      borderColor: '#334155',
+      borderWidth: 1,
+      titleColor: '#e2e8f0',
+      bodyColor: '#94a3b8',
+      padding: 10,
+    },
+  },
+};
+
+/* ── Chart instances (kept so we can update them) ── */
+let chartRegional = null;
+let chartStatus   = null;
+
+
+/* ════════════════════ Load dashboard data ════════════════════ */
+async function loadDashboard() {
+  try {
+    const res  = await fetch('/api/dashboard_data');
+    const data = await res.json();
+
+    /* KPIs */
+    document.getElementById('kpi-revenue').textContent =
+      '₹' + data.kpis.total_revenue.toLocaleString('en-IN', { minimumFractionDigits: 2 });
+    document.getElementById('kpi-profit').textContent  =
+      '₹' + data.kpis.net_profit.toLocaleString('en-IN', { minimumFractionDigits: 2 });
+    document.getElementById('kpi-orders').textContent  =
+      data.kpis.total_orders.toLocaleString();
+
+    /* Last-updated timestamp */
+    document.getElementById('last-updated').textContent =
+      new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+    /* Regional Sales Pie chart */
+    const regLabels = Object.keys(data.regional_sales);
+    const regValues = Object.values(data.regional_sales);
+
+    if (chartRegional) {
+      /* Update existing chart in-place */
+      chartRegional.data.labels             = regLabels;
+      chartRegional.data.datasets[0].data   = regValues;
+      chartRegional.update();
+    } else {
+      /* First render */
+      const ctx = document.getElementById('chart-regional').getContext('2d');
+      chartRegional = new Chart(ctx, {
+        type: 'pie',
+        data: {
+          labels: regLabels,
+          datasets: [{
+            data:            regValues,
+            backgroundColor: PALETTE.indigo,
+            borderColor:     '#0f172a',
+            borderWidth:     3,
+            hoverOffset:     8,
+          }],
+        },
+        options: {
+          ...CHART_DEFAULTS,
+          responsive: true,
+          maintainAspectRatio: false,
+        },
+      });
+    }
+
+    /* Fulfillment Status Doughnut chart */
+    const stLabels = Object.keys(data.fulfillment_status);
+    const stValues = Object.values(data.fulfillment_status);
+    const stColors = stLabels.map(l => PALETTE.status[l] || '#6366f1');
+
+    if (chartStatus) {
+      chartStatus.data.labels             = stLabels;
+      chartStatus.data.datasets[0].data   = stValues;
+      chartStatus.data.datasets[0].backgroundColor = stColors;
+      chartStatus.update();
+    } else {
+      const ctx2 = document.getElementById('chart-status').getContext('2d');
+      chartStatus = new Chart(ctx2, {
+        type: 'doughnut',
+        data: {
+          labels: stLabels,
+          datasets: [{
+            data:            stValues,
+            backgroundColor: stColors,
+            borderColor:     '#0f172a',
+            borderWidth:     3,
+            hoverOffset:     8,
+          }],
+        },
+        options: {
+          ...CHART_DEFAULTS,
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '62%',
+        },
+      });
+    }
+
+  } catch (err) {
+    console.error('Dashboard load error:', err);
+  }
+}
+
+
+/* ════════════════════ Submit transaction (AJAX) ════════════════════ */
+async function submitTransaction() {
+  const product  = document.getElementById('f-product').value.trim();
+  const category = document.getElementById('f-category').value;
+  const region   = document.getElementById('f-region').value;
+  const sales    = document.getElementById('f-sales').value;
+  const qty      = document.getElementById('f-qty').value;
+  const status   = document.getElementById('f-status').value;
+  const msgEl    = document.getElementById('form-msg');
+
+  /* Client-side validation */
+  if (!product || !category || !region || !sales || !qty || !status) {
+    showMsg(msgEl, '⚠ Please fill in all fields before submitting.', '#f59e0b');
+    return;
+  }
+  if (parseFloat(sales) <= 0) {
+    showMsg(msgEl, '⚠ Sales amount must be greater than zero.', '#f43f5e');
+    return;
+  }
+
+  try {
+    const res = await fetch('/api/submit_transaction', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        product_name: product,
+        category,
+        region,
+        sales_amount: parseFloat(sales),
+        quantity:     parseInt(qty),
+        status,
+      }),
+    });
+
+    const result = await res.json();
+
+    if (res.ok && result.success) {
+      /* Clear form */
+      ['f-product','f-sales','f-qty'].forEach(id => document.getElementById(id).value = '');
+      ['f-category','f-region','f-status'].forEach(id => document.getElementById(id).selectedIndex = 0);
+      msgEl.classList.add('hidden');
+
+      /* Show toast */
+      showToast(`Transaction #${result.id} saved — Profit: ₹${result.profit_computed}`);
+
+      /* Instantly refresh BOTH charts without page reload */
+      await loadDashboard();
+    } else {
+      showMsg(msgEl, result.error || 'Submission failed. Try again.', '#f43f5e');
+    }
+  } catch (err) {
+    showMsg(msgEl, 'Network error — check your Flask server.', '#f43f5e');
+  }
+}
+
+
+/* ════════════════════ UI helpers ════════════════════ */
+function showMsg(el, text, color) {
+  el.textContent  = text;
+  el.style.color  = color;
+  el.classList.remove('hidden');
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = '✓ ' + msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 3500);
+}
+
+function scrollToForm() {
+  document.getElementById('transaction-form-section')
+    .scrollIntoView({ behavior: 'smooth' });
+}
+
+
+/* ════════════════════ Boot ════════════════════ */
+document.addEventListener('DOMContentLoaded', loadDashboard);
+</script>
+
+</body>
+</html>
